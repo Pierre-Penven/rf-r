@@ -6,7 +6,9 @@ use crate::constants::{EARTH_RADIUS_M, GEO_RADIUS_M};
 ///
 /// `d = sqrt(r² - Re²·cos²(e)) - Re·sin(e)`, with `r` the orbit radius from
 /// Earth's centre, `Re` the Earth radius and `e` the elevation angle.
-/// Returns `NaN` if the orbit radius is smaller than the Earth radius.
+///
+/// `orbit_radius_m` must be larger than [`EARTH_RADIUS_M`]. Below it the
+/// result is meaningless: `NaN` when `r < Re·cos(e)`, a negative distance otherwise.
 ///
 /// ```
 /// use rf_r::geometry::slant_range_m;
@@ -24,6 +26,12 @@ pub fn slant_range_m(elevation_rad: f64, orbit_radius_m: f64) -> f64 {
 }
 
 /// Slant range to a geostationary satellite, m. See [`slant_range_m`].
+///
+/// ```
+/// // 30° elevation ≈ 38 612 km
+/// let range = rf_r::geometry::slant_range_geo_m(30f64.to_radians());
+/// assert!((range / 1e3 - 38_611.7).abs() < 0.1);
+/// ```
 #[must_use]
 #[inline]
 pub fn slant_range_geo_m(elevation_rad: f64) -> f64 {
@@ -34,7 +42,14 @@ pub fn slant_range_geo_m(elevation_rad: f64) -> f64 {
 /// slant range `slant_range_m` (inverse of [`slant_range_m`]).
 ///
 /// `sin(e) = (r² - Re² - d²) / (2·Re·d)`. Returns `NaN` for geometrically
-/// impossible inputs.
+/// impossible inputs, including a zero slant range.
+///
+/// ```
+/// use rf_r::constants::GEO_RADIUS_M;
+///
+/// let elevation = rf_r::geometry::elevation_rad(38_611_732.0, GEO_RADIUS_M);
+/// assert!((elevation.to_degrees() - 30.0).abs() < 1e-4);
+/// ```
 #[must_use]
 #[inline]
 pub fn elevation_rad(slant_range_m: f64, orbit_radius_m: f64) -> f64 {
@@ -93,5 +108,16 @@ mod tests {
     fn elevation_for_impossible_range_is_nan() {
         // Range shorter than the altitude cannot reach the orbit
         assert!(elevation_rad(1_000.0, GEO_RADIUS_M).is_nan());
+    }
+
+    #[test]
+    fn slant_range_propagates_nan() {
+        assert!(slant_range_geo_m(f64::NAN).is_nan());
+        assert!(slant_range_m(0.5, f64::NAN).is_nan());
+    }
+
+    #[test]
+    fn elevation_for_zero_range_is_nan() {
+        assert!(elevation_rad(0.0, GEO_RADIUS_M).is_nan());
     }
 }

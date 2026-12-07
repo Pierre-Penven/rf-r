@@ -61,10 +61,11 @@ src/
   flux.rs       PFD, spectral PFD, spreading loss, gain of 1 m²
   geometry.rs   slant range, elevation
 benches/        criterion benchmarks
-tests/          integration tests (full link budget scenarios vs. reference values)
+tests/          integration tests: link_budget.rs (end-to-end scenarios vs. reference values),
+                properties.rs (fixed-seed property tests), common/ (assert_close, Samples generator)
 examples/       worked link budgets (e.g. GEO Ku-band downlink)
 docs/           arc42/architecture.md, c4/ (Mermaid), technical-design.md, adr/
-scripts/docs/   docs checks (check_docs.sh, check_links.py) and new_adr.sh
+scripts/docs/   docs checks (check_docs.sh, check_links.py, check_doc_examples.py) and new_adr.sh
 .github/        CI workflow (ci.yml) and Dependabot config
 ```
 
@@ -104,3 +105,5 @@ scripts/docs/   docs checks (check_docs.sh, check_links.py) and new_adr.sh
 - Check against: the defining formula (e.g. `20·log10(4πdf/c)`), textbook reference values (e.g. GEO Ku-band FSPL ≈ 205 dB, 1 km @ 1 GHz ≈ 92.45 dB), and identities (round trips, doubling distance = +6.02 dB, equal powers sum = +3.01 dB).
 - Always include edge cases: `0`, negative, `NaN`, `±inf`, very large/small dB values (overflow safety of `log_sum`), empty slices, slice length mismatch.
 - Integration tests in `tests/` run complete uplink/downlink budgets and compare total C/N with hand-computed values.
+- Property tests in `tests/properties.rs` check identities over fixed-seed samples (`common::Samples`); no `proptest` (ADR 0006).
+- Special values follow the contract of ADR 0005: a `NaN` input always gives `NaN`; two-value and slice versions agree.

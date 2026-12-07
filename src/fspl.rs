@@ -4,6 +4,13 @@ use crate::constants::{FSPL_CONST_KM_GHZ_DB, FSPL_CONST_SI_DB, SPEED_OF_LIGHT};
 use crate::db::amplitude_to_db;
 
 /// Wavelength in metres for a frequency in Hz: `λ = c / f`.
+///
+/// Zero frequency gives `+inf`.
+///
+/// ```
+/// // 12 GHz ≈ 2.5 cm
+/// assert!((rf_r::fspl::wavelength_m(12e9) - 0.024_983).abs() < 1e-6);
+/// ```
 #[must_use]
 #[inline]
 pub fn wavelength_m(freq_hz: f64) -> f64 {
@@ -11,6 +18,13 @@ pub fn wavelength_m(freq_hz: f64) -> f64 {
 }
 
 /// Frequency in Hz for a wavelength in metres: `f = c / λ`.
+///
+/// Zero wavelength gives `+inf`.
+///
+/// ```
+/// // 1 m ≈ 299.8 MHz
+/// assert!((rf_r::fspl::frequency_hz(1.0) - 299_792_458.0).abs() < 1e-6);
+/// ```
 #[must_use]
 #[inline]
 pub fn frequency_hz(wavelength_m: f64) -> f64 {
@@ -34,6 +48,12 @@ pub fn fspl_db(distance_m: f64, freq_hz: f64) -> f64 {
 
 /// Free-space path loss in dB with distance in km and frequency in GHz:
 /// `92.45 + 20·log10(d_km) + 20·log10(f_GHz)`.
+///
+/// ```
+/// // GEO at 12 GHz ≈ 205.1 dB
+/// let loss = rf_r::fspl::fspl_db_km_ghz(35_786.0, 12.0);
+/// assert!((loss - 205.106).abs() < 1e-3);
+/// ```
 #[must_use]
 #[inline]
 pub fn fspl_db_km_ghz(distance_km: f64, freq_ghz: f64) -> f64 {
@@ -41,6 +61,7 @@ pub fn fspl_db_km_ghz(distance_km: f64, freq_ghz: f64) -> f64 {
 }
 
 /// Computes the free-space path loss for many distances at one frequency.
+/// Each output equals [`fspl_db`] for the matching distance.
 ///
 /// # Panics
 ///
@@ -140,5 +161,30 @@ mod tests {
     fn fspl_batch_panics_on_length_mismatch() {
         let mut out = [0.0; 2];
         fspl_db_batch(&[1.0], 1e9, &mut out);
+    }
+
+    #[test]
+    fn frequency_at_zero_wavelength_is_infinite() {
+        assert!(frequency_hz(0.0) > f64::MAX);
+    }
+
+    #[test]
+    fn fspl_propagates_nan() {
+        assert!(fspl_db(f64::NAN, 1e9).is_nan());
+        assert!(fspl_db_km_ghz(1.0, f64::NAN).is_nan());
+    }
+
+    #[test]
+    fn fspl_km_ghz_reference_value() {
+        assert_close(fspl_db_km_ghz(1.0, 1.0), FSPL_CONST_KM_GHZ_DB, 0.0);
+    }
+
+    #[test]
+    fn fspl_batch_keeps_bad_elements_separate() {
+        let mut out = [0.0; 3];
+        fspl_db_batch(&[1e3, f64::NAN, 0.0], 1e9, &mut out);
+        assert_close(out[0], fspl_db(1e3, 1e9), 1e-10);
+        assert!(out[1].is_nan());
+        assert!(out[2] < f64::MIN);
     }
 }

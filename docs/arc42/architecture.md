@@ -18,13 +18,14 @@ Quality goals, in priority order:
 |---|---|---|
 | 1 | Correctness | Results match the textbook formulas to ≤ 1e-9 dB; no overflow or underflow in log sums |
 | 2 | Performance | Scalar functions run in a few ns, with no allocation and no error branching |
-| 3 | Ease of use | Units are in the names; one `prelude` import; every function has a runnable example |
+| 3 | Ease of use | Units are in the names; one `prelude` import; every function has a runnable example (enforced by `make docs-check`) |
 
 ## 2. Constraints
 
 - Rust edition 2024. Minimum supported Rust version (MSRV) 1.85, declared as `rust-version` in `Cargo.toml` and checked in CI ([ADR 0004](../adr/0004-minimum-supported-rust-version-1-85.md)).
   The dev-only `criterion` dependency needs 1.86, so tests and benchmarks run on stable.
-- No runtime dependencies; dev-only dependencies for benchmarks (`criterion`).
+- No runtime dependencies; one dev-only dependency for benchmarks (`criterion`, without default features,
+  [ADR 0006](../adr/0006-lean-dev-dependencies-and-dependency-free-property-tests.md)).
 - `unsafe` code is forbidden (`[lints.rust] unsafe_code = "forbid"`).
 - MIT licence.
 
@@ -46,7 +47,10 @@ no configuration and no global state. See the [C4 context diagram](../c4/1-conte
   ([ADR 0002](../adr/0002-ln-exp-db-conversion.md)).
 - **Max/min-shifted log sums** so power sums and C/N combinations never overflow
   ([ADR 0003](../adr/0003-stable-log-domain-sums.md)).
-- **IEEE-754 semantics instead of `Result`**: edge inputs give `-inf`/`+inf`/`NaN`, documented per function.
+- **IEEE-754 semantics instead of `Result`**: edge inputs give `-inf`/`+inf`/`NaN` under one contract, documented
+  per function ([ADR 0005](../adr/0005-ieee-754-special-values-instead-of-result.md)).
+- **One implementation per formula family**: C/N combinations are inverse power sums (`-log_sum(-x)`), so they
+  share the stable log-sum code instead of duplicating it.
 - Physical constants in dB are precomputed `const`s, each verified against its definition in a test.
 
 ## 5. Building block view
@@ -91,11 +95,16 @@ The crate is not published to crates.io yet (decision of 2026-11-06); users add 
 
 - **Units**: SI base units by default (m, Hz, W, K, rad); other units are explicitly suffixed (`_km`, `_ghz`, `_deg`).
   Losses are positive dB values that are subtracted.
-- **Error handling**: no `Result` in the scalar path; IEEE-754 special values, documented per function.
+- **Error handling**: no `Result` in the scalar path; IEEE-754 special values under the contract of
+  [ADR 0005](../adr/0005-ieee-754-special-values-instead-of-result.md) (a `NaN` input always gives `NaN`).
   Batch functions panic on mismatched slice lengths (documented under `# Panics`).
+- **Numerical accuracy**: max-shifted log sums; `exp_m1`/`ln_1p` wherever a formula subtracts nearly equal values.
 - **Performance**: `#[inline]` and `#[must_use]` on all scalar functions; fat LTO and one codegen unit in release and bench profiles.
-- **Testing**: unit tests per module, integration tests against independently computed reference values, doc tests, 100 % line coverage enforced in CI.
-- **Security**: no I/O and no `unsafe`; supply chain is checked with `cargo audit`, gitleaks and Dependabot.
+- **Testing**: unit tests per module (including every special-value rule), fixed-seed property tests, end-to-end
+  budgets against independently computed reference values, one doc test per public item, 100 % line coverage enforced in CI.
+- **Security**: no I/O and no `unsafe`; no `unwrap`/`expect` in library code (clippy `deny`); supply chain checked with
+  `cargo audit` (push, PR, weekly), gitleaks and Dependabot. Threat model in the
+  [technical design](../technical-design.md#security); reporting policy in [SECURITY.md](../../SECURITY.md).
 - **Logging, configuration, persistence**: none, by design.
 
 ## 9. Architecture decisions
@@ -106,13 +115,19 @@ The crate is not published to crates.io yet (decision of 2026-11-06); users add 
 | [0002](../adr/0002-ln-exp-db-conversion.md) | dB conversion via `ln`/`exp` with precomputed factors |
 | [0003](../adr/0003-stable-log-domain-sums.md) | Max/min-shifted log-domain sums |
 | [0004](../adr/0004-minimum-supported-rust-version-1-85.md) | Minimum supported Rust version 1.85 |
+| [0005](../adr/0005-ieee-754-special-values-instead-of-result.md) | IEEE-754 special values instead of `Result`, with one contract |
+| [0006](../adr/0006-lean-dev-dependencies-and-dependency-free-property-tests.md) | Lean dev dependencies and dependency-free property tests |
 
 ## 10. Quality requirements
 
 | Scenario | Target | How it is checked |
 |---|---|---|
-| Full GEO Ku link budget vs reference | ≤ 1e-9 dB difference | `tests/link_budget.rs` |
+| Full GEO Ku and LEO Ka link budgets vs reference | ≤ 1e-9 dB difference | `tests/link_budget.rs` |
 | `log_sum(4000, 4000)` | Finite, equals 4003.0103 dB | unit test in `db` |
+| `log_diff` of values 1e-10 dB apart | ≤ 1e-10 dB error | unit test in `db` |
+| Identities (round trips, inverse power sum, Friis, 6 dB per doubling) | Hold on 10 000 samples each | `tests/properties.rs` |
+| Out-of-domain input (`NaN`, negative, zero) | `NaN` or `±inf` per ADR 0005, never a plausible wrong number | unit tests in each module |
+| API documentation | A runnable example on every public item | `make docs-check` (`scripts/docs/check_doc_examples.py`) |
 | `to_db` / `from_db` latency | Faster than `10·log10` / `powf` | `cargo bench` (`benches/rf_bench.rs`) |
 | Code coverage | 100 % of lines | `cargo llvm-cov --fail-under-lines 100` in CI |
 
@@ -121,6 +136,7 @@ The crate is not published to crates.io yet (decision of 2026-11-06); users add 
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Plain `f64` lets callers mix units (e.g. km passed as m) | Wrong results, no compile error | Unit suffixes in every name; possible typed wrapper layer later |
+| Callers do not check for `NaN`/`±inf` results | A bad input propagates silently through their code | Contract documented in README and per function; `NaN` is never swallowed, so it stays visible at the end of a chain |
 | MSRV drift: a change uses a Rust feature newer than 1.85 | Users on 1.85 can no longer build | CI `msrv` job builds the library with 1.85; clippy checks API use against `rust-version` |
 | Spherical Earth model in `geometry` | Up to ~0.1 % slant-range error vs WGS-84 ellipsoid | Documented; ellipsoidal model if needed |
 | No propagation models yet (rain, gases, scintillation) | Users add these losses by hand | Planned: ITU-R P.618 / P.676 / P.838 |
