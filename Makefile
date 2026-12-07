@@ -1,6 +1,6 @@
-.PHONY: check fmt clippy test example doc coverage audit msrv docs-check docs bench
+.PHONY: check fmt clippy test example doc coverage audit deny msrv docs-check docs bench
 
-check: fmt clippy test example doc coverage audit msrv docs-check
+check: fmt clippy test example doc coverage audit deny msrv docs-check
 
 fmt:
 	cargo fmt --all --check
@@ -22,6 +22,10 @@ coverage:
 
 audit:
 	cargo audit
+
+# Licences, bans and sources (policy in deny.toml); advisories are covered by `audit`
+deny:
+	cargo deny --all-features --locked check licenses bans sources
 
 # Library only: the dev-only criterion dependency needs Rust 1.86
 msrv:

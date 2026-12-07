@@ -27,6 +27,7 @@ dependencies. The most likely security-relevant problems are:
 
 - `unsafe_code = "forbid"`; clippy pedantic with `unwrap_used` and `expect_used` denied in library code.
 - `cargo audit` on every push, on every pull request and weekly; Dependabot for Cargo and GitHub Actions.
+- `cargo deny` policy (`deny.toml`): permissive licences only and crates.io as the only source, dev dependencies included.
 - gitleaks secret scan in CI; actions pinned to commit SHAs; read-only workflow token, not persisted in checkouts.
 - 100 % line coverage, property tests, and the IEEE-754 special-value contract of
   [ADR 0005](docs/adr/0005-ieee-754-special-values-instead-of-result.md).

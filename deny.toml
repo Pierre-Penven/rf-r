@@ -1,0 +1,27 @@
+# cargo-deny policy: licences, bans and sources. Advisories stay with `cargo audit`.
+# rf-r has no runtime dependencies, so this mostly guards the dev tree (criterion)
+# and any dependency added later. Run with `make deny`.
+
+[graph]
+all-features = true
+
+[licenses]
+# Dev dependencies run on developer machines and in CI, so their licences are checked too.
+# cargo-deny skips them by default, which here would leave only rf-r itself checked.
+include-dev = true
+# Permissive licences only; anything else needs a reviewed change to this list.
+# Unicode-3.0 is required by unicode-ident.
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+unused-allowed-license = "allow"
+confidence-threshold = 0.93
+
+[bans]
+wildcards = "deny"
+multiple-versions = "warn"
+multiple-versions-include-dev = true
+
+[sources]
+# crates.io only: no other registry, no git dependencies
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

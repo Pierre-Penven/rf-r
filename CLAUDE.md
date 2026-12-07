@@ -24,7 +24,7 @@ At the start of every task, load **all** relevant skills before planning or codi
 | `rust-development` | always (any code change) |
 | `unit-testing-coverage` | always (any code change) |
 | `clean-code` | always (any code change) |
-| `secure-development` | adding or updating dependencies (`cargo audit`), CI, input validation |
+| `secure-development` | adding or updating dependencies (`cargo audit`, `cargo deny`), CI, input validation |
 | `application-documentation` | README, crate docs, architecture or design notes |
 | `requirements-analysis` | scoping a new feature or calculation (e.g. rain attenuation, ITU-R models) |
 
@@ -38,7 +38,8 @@ cargo clippy --all-targets --all-features -- -D warnings   # lint (must be clean
 cargo doc --no-deps --open                                 # API docs
 cargo bench                                                # criterion benchmarks (benches/)
 cargo test <name>                                          # run a single test
-make check                                                 # everything CI runs: fmt, clippy, test, doc, coverage, audit, docs checks
+make check                                                 # everything CI runs: fmt, clippy, test, doc, coverage, audit, deny, docs checks
+make deny                                                  # cargo-deny licence, bans and sources policy (deny.toml)
 make msrv                                                  # build the library with the oldest supported Rust (1.85)
 make docs-check                                            # required docs, arc42 sections, C4 diagrams, broken links
 bash scripts/docs/new_adr.sh "title"                       # new architecture decision record in docs/adr/

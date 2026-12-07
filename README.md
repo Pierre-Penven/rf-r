@@ -133,11 +133,12 @@ Report bugs and request features at <https://github.com/Pierre-Penven/rf-r/issue
 To run the checks before a pull request:
 
 ```bash
-make check   # fmt, clippy, tests, docs, coverage, audit, docs checks
+make check   # fmt, clippy, tests, docs, coverage, audit, licence/source policy, docs checks
 ```
 
 or individually: `cargo test --all-features`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo bench`.
 Every public function needs a runnable doc example (`make docs-check` fails otherwise).
+`make check` needs these tools: `cargo install --locked cargo-llvm-cov cargo-audit cargo-deny`.
 
 Report security problems privately, as described in [SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 

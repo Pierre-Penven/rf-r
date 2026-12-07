@@ -20,10 +20,19 @@ choice, but with its default features it adds more than ten crates (`rand`, `rus
    fixed-seed generator (`SplitMix64`, ~20 lines in `tests/common/mod.rs`).
 3. Drop `criterion` and write a hand-made timing harness.
 
+For the policy on what may enter the tree:
+
+- `cargo audit` alone: catches known vulnerabilities, but not licences or where a crate comes from.
+- `cargo audit` plus a `cargo-deny` policy (`deny.toml`) for licences, bans and sources.
+
 ## Decision
 
 Option 2. Benchmarks keep criterion's statistics and baselines. Property tests stay deterministic: the same
 inputs on every run, so a failure always reproduces.
+
+Every dependency, dev dependencies included, must also pass `cargo deny check licenses bans sources`
+(`make deny`, CI job `deny`): only MIT, Apache-2.0 or Unicode-3.0 licences, only crates.io as a source
+(no other registry, no git dependency), and no wildcard versions. Advisories stay with `cargo audit`.
 
 ## Consequences
 
@@ -34,4 +43,8 @@ inputs on every run, so a failure always reproduces.
   for one-line numeric properties.
 - `cargo audit` runs in CI on every push, on every pull request and weekly, so new advisories are caught even
   when the code does not change.
+- A dependency with another licence or source fails CI until `deny.toml` is changed in a reviewed pull request.
+  cargo-deny skips dev dependencies in its licence check by default, so `deny.toml` sets `include-dev = true`;
+  without it only `rf-r` itself would be checked.
+- Contributors need `cargo-deny` installed to run `make check` (`cargo install --locked cargo-deny`).
 - A new dev dependency needs a reason in its pull request, and if it is significant, a new ADR.

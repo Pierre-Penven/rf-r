@@ -113,7 +113,8 @@ None. The library has no settings, environment variables or feature flags.
 | Format check | `cargo fmt --all --check` |
 | Coverage | `cargo llvm-cov --all-features --fail-under-lines 100` |
 | Benchmarks | `cargo bench` |
-| Dependency audit | `cargo audit` |
+| Dependency audit (known vulnerabilities) | `cargo audit` |
+| Dependency policy (licences, bans, sources, see `deny.toml`) | `make deny` |
 | Docs checks (files, arc42 sections, C4, links, a doc example on every public item) | `make docs-check` |
 | Oldest supported Rust (1.85) | `make msrv` |
 | Everything CI runs | `make check` |
@@ -143,7 +144,8 @@ Threat model, kept short because the crate is pure computation:
 |---|---|---|---|
 | Correct results used in engineering or regulatory decisions (e.g. PFD limits) | Bad input gives a plausible but wrong number instead of `NaN` | Special-value contract (ADR 0005); no `NaN` is swallowed | Unit tests per rule, property tests |
 | Library users' builds | Panic in a dependent program | No `unwrap`/`expect` in library code (`clippy::unwrap_used`, `expect_used` denied); only documented batch-length panics | clippy in CI |
-| Developer machines and CI | Malicious or vulnerable dev dependency | No runtime dependencies; lean dev tree ([ADR 0006](adr/0006-lean-dev-dependencies-and-dependency-free-property-tests.md)); `Cargo.lock` with `--locked` builds | `cargo audit` on push, PR and weekly; Dependabot |
+| Developer machines and CI | Malicious or vulnerable dev dependency | No runtime dependencies; lean dev tree ([ADR 0006](adr/0006-lean-dev-dependencies-and-dependency-free-property-tests.md)); `Cargo.lock` with `--locked` builds; crates.io as the only source | `cargo audit` on push, PR and weekly; `cargo deny` sources check; Dependabot |
+| Project licence (MIT) | A dependency with an incompatible licence | Allow-list of permissive licences in `deny.toml`, dev dependencies included | `cargo deny` licences check in CI |
 | Repository | Leaked secret; tampered CI action | gitleaks; actions pinned to commit SHAs; read-only token, not persisted in checkouts | CI `secrets` job |
 
 - No I/O, no parsing and no `unsafe` (`unsafe_code = "forbid"`). The attack surface is limited to the

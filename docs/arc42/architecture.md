@@ -103,7 +103,7 @@ The crate is not published to crates.io yet (decision of 2026-11-06); users add 
 - **Testing**: unit tests per module (including every special-value rule), fixed-seed property tests, end-to-end
   budgets against independently computed reference values, one doc test per public item, 100 % line coverage enforced in CI.
 - **Security**: no I/O and no `unsafe`; no `unwrap`/`expect` in library code (clippy `deny`); supply chain checked with
-  `cargo audit` (push, PR, weekly), gitleaks and Dependabot. Threat model in the
+  `cargo audit` (push, PR, weekly), a `cargo-deny` licence and source policy (`deny.toml`), gitleaks and Dependabot. Threat model in the
   [technical design](../technical-design.md#security); reporting policy in [SECURITY.md](../../SECURITY.md).
 - **Logging, configuration, persistence**: none, by design.
 

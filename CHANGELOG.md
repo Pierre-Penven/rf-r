@@ -34,6 +34,8 @@ All notable changes to `rf-r` are listed here. The format follows
 - `SECURITY.md`, this changelog, and ADRs [0005](docs/adr/0005-ieee-754-special-values-instead-of-result.md) and
   [0006](docs/adr/0006-lean-dev-dependencies-and-dependency-free-property-tests.md).
 - CI: weekly scheduled run, job timeouts, cancellation of superseded runs, no persisted checkout credentials, and a run of the example.
+- `deny.toml` and a `cargo deny` check (`make deny`, CI job `deny`): MIT, Apache-2.0 or Unicode-3.0 licences only,
+  crates.io as the only source, no wildcard versions; dev dependencies included.
 
 ## [0.1.0] - 2026-11-06
 
