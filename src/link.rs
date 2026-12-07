@@ -1,7 +1,7 @@
 //! Link budget: EIRP, C/N0, C/N, Eb/N0 and combination of C/N contributions.
 
 use crate::constants::BOLTZMANN_DBW;
-use crate::db::{DB_PER_NEPER, from_db, to_db};
+use crate::db::{log_sum, log_sum_all_mapped, to_db};
 
 /// One-way radio link (uplink or downlink).
 ///
@@ -29,7 +29,14 @@ pub struct Link {
 }
 
 impl Link {
-    /// Carrier-to-noise-density ratio, dB·Hz. See [`cn0_dbhz`].
+    /// Carrier-to-noise-density ratio, dB·Hz: `EIRP - L_path - L_extra + G/T - k`.
+    /// See [`cn0_dbhz`].
+    ///
+    /// ```
+    /// # use rf_r::link::Link;
+    /// let link = Link { eirp_dbw: 50.0, path_loss_db: 205.0, extra_losses_db: 1.0, g_over_t_db_k: 18.0 };
+    /// assert!((link.cn0_dbhz() - 90.599).abs() < 1e-3);
+    /// ```
     #[must_use]
     #[inline]
     pub fn cn0_dbhz(&self) -> f64 {
@@ -40,14 +47,28 @@ impl Link {
         )
     }
 
-    /// Carrier-to-noise ratio in `bandwidth_hz`, dB.
+    /// Carrier-to-noise ratio in `bandwidth_hz`, dB: `C/N0 - 10·log10(B)`.
+    ///
+    /// ```
+    /// # use rf_r::link::Link;
+    /// let link = Link { eirp_dbw: 50.0, path_loss_db: 205.0, extra_losses_db: 1.0, g_over_t_db_k: 18.0 };
+    /// // 90.60 dB·Hz in 36 MHz
+    /// assert!((link.cn_db(36e6) - 15.036).abs() < 1e-3);
+    /// ```
     #[must_use]
     #[inline]
     pub fn cn_db(&self, bandwidth_hz: f64) -> f64 {
         cn_db(self.cn0_dbhz(), bandwidth_hz)
     }
 
-    /// Energy-per-bit to noise-density ratio at `bit_rate_bps`, dB.
+    /// Energy-per-bit to noise-density ratio at `bit_rate_bps`, dB: `C/N0 - 10·log10(Rb)`.
+    ///
+    /// ```
+    /// # use rf_r::link::Link;
+    /// let link = Link { eirp_dbw: 50.0, path_loss_db: 205.0, extra_losses_db: 1.0, g_over_t_db_k: 18.0 };
+    /// // 90.60 dB·Hz at 50 Mbit/s
+    /// assert!((link.ebn0_db(50e6) - 13.609).abs() < 1e-3);
+    /// ```
     #[must_use]
     #[inline]
     pub fn ebn0_db(&self, bit_rate_bps: f64) -> f64 {
@@ -56,6 +77,11 @@ impl Link {
 }
 
 /// Effective isotropic radiated power, dBW: `P + G - L_feed`.
+///
+/// ```
+/// // 100 W (20 dBW) into a 45 dBi antenna through a 2 dB feeder
+/// assert_eq!(rf_r::link::eirp_dbw(20.0, 45.0, 2.0), 63.0);
+/// ```
 #[must_use]
 #[inline]
 pub fn eirp_dbw(tx_power_dbw: f64, tx_gain_dbi: f64, feeder_loss_db: f64) -> f64 {
@@ -65,6 +91,12 @@ pub fn eirp_dbw(tx_power_dbw: f64, tx_gain_dbi: f64, feeder_loss_db: f64) -> f64
 /// Carrier-to-noise-density ratio, dB·Hz: `EIRP - L_total + G/T - k`.
 ///
 /// `total_loss_db` is the sum of path loss and all additional losses.
+///
+/// ```
+/// // 50 dBW - 206 dB + 18 dB/K + 228.6 dBW/K/Hz
+/// let cn0 = rf_r::link::cn0_dbhz(50.0, 206.0, 18.0);
+/// assert!((cn0 - 90.599).abs() < 1e-3);
+/// ```
 #[must_use]
 #[inline]
 pub fn cn0_dbhz(eirp_dbw: f64, total_loss_db: f64, g_over_t_db_k: f64) -> f64 {
@@ -72,6 +104,12 @@ pub fn cn0_dbhz(eirp_dbw: f64, total_loss_db: f64, g_over_t_db_k: f64) -> f64 {
 }
 
 /// Carrier-to-noise ratio, dB: `C/N0 - 10·log10(B)`.
+///
+/// Zero bandwidth gives `+inf`; negative bandwidth gives `NaN`.
+///
+/// ```
+/// assert!((rf_r::link::cn_db(90.0, 1e6) - 30.0).abs() < 1e-12);
+/// ```
 #[must_use]
 #[inline]
 pub fn cn_db(cn0_dbhz: f64, bandwidth_hz: f64) -> f64 {
@@ -79,6 +117,12 @@ pub fn cn_db(cn0_dbhz: f64, bandwidth_hz: f64) -> f64 {
 }
 
 /// Energy-per-bit to noise-density ratio, dB: `C/N0 - 10·log10(Rb)`.
+///
+/// Zero bit rate gives `+inf`; negative bit rate gives `NaN`.
+///
+/// ```
+/// assert!((rf_r::link::ebn0_db(80.0, 10e6) - 10.0).abs() < 1e-12);
+/// ```
 #[must_use]
 #[inline]
 pub fn ebn0_db(cn0_dbhz: f64, bit_rate_bps: f64) -> f64 {
@@ -86,6 +130,10 @@ pub fn ebn0_db(cn0_dbhz: f64, bit_rate_bps: f64) -> f64 {
 }
 
 /// Link margin, dB: achieved minus required.
+///
+/// ```
+/// assert_eq!(rf_r::link::margin_db(12.0, 9.5), 2.5);
+/// ```
 #[must_use]
 #[inline]
 pub fn margin_db(achieved_db: f64, required_db: f64) -> f64 {
@@ -95,7 +143,9 @@ pub fn margin_db(achieved_db: f64, required_db: f64) -> f64 {
 /// Combines two carrier-to-noise (or C/I, C/IM) ratios in dB:
 /// `1/(C/N)_tot = 1/(C/N)_1 + 1/(C/N)_2`.
 ///
-/// `+inf` (no impairment) is the neutral element.
+/// Computed as the inverse power sum `-log_sum(-a, -b)`, so it is as stable
+/// as [`log_sum`]. `+inf` (no impairment) is the neutral element, `-inf`
+/// (no carrier) gives `-inf`, and `NaN` gives `NaN`.
 ///
 /// ```
 /// // Two equal 20 dB contributions give 16.99 dB
@@ -105,22 +155,15 @@ pub fn margin_db(achieved_db: f64, required_db: f64) -> f64 {
 #[must_use]
 #[inline]
 pub fn combine_cn2_db(a_db: f64, b_db: f64) -> f64 {
-    let (low, high) = if a_db <= b_db {
-        (a_db, b_db)
-    } else {
-        (b_db, a_db)
-    };
-    if high == f64::INFINITY {
-        return low;
-    }
-    low - from_db(low - high).ln_1p() * DB_PER_NEPER
+    -log_sum(-a_db, -b_db)
 }
 
 /// Combines any number of carrier-to-noise (or C/I, C/IM) ratios in dB:
 /// `1/(C/N)_tot = Σ 1/(C/N)_i`.
 ///
-/// Stable (min-shifted). Returns `+inf` for an empty slice and `NaN` if any
-/// element is `NaN`.
+/// Computed as the inverse power sum `-log_sum_all(-x)`, min-shifted so it
+/// never underflows. Returns `+inf` for an empty slice, `-inf` if any element
+/// is `-inf`, and `NaN` if any element is `NaN`.
 ///
 /// ```
 /// // Uplink 25 dB, downlink 18 dB, C/I 22 dB, C/IM 24 dB
@@ -129,18 +172,7 @@ pub fn combine_cn2_db(a_db: f64, b_db: f64) -> f64 {
 /// ```
 #[must_use]
 pub fn combine_cn_db(values_db: &[f64]) -> f64 {
-    let mut min = f64::INFINITY;
-    for &v in values_db {
-        if v.is_nan() {
-            return f64::NAN;
-        }
-        min = min.min(v);
-    }
-    if !min.is_finite() {
-        return min;
-    }
-    let shifted_sum: f64 = values_db.iter().map(|&v| from_db(min - v)).sum();
-    min - to_db(shifted_sum)
+    -log_sum_all_mapped(values_db, |v| -v)
 }
 
 #[cfg(test)]
@@ -272,6 +304,70 @@ mod tests {
     fn combine_many_does_not_underflow_for_huge_ratios() {
         // Naive 10^(-4000/10) underflows to zero
         assert_close(combine_cn_db(&[4000.0, 4000.0]), 4000.0 - 3.0103, 1e-4);
+    }
+
+    #[test]
+    fn combine_two_negative_infinities_is_negative_infinity() {
+        assert!(combine_cn2_db(f64::NEG_INFINITY, f64::NEG_INFINITY) < f64::MIN);
+    }
+
+    #[test]
+    fn combine_two_with_negative_infinity_is_negative_infinity() {
+        assert!(combine_cn2_db(f64::NEG_INFINITY, 12.0) < f64::MIN);
+        assert!(combine_cn2_db(12.0, f64::NEG_INFINITY) < f64::MIN);
+    }
+
+    #[test]
+    fn combine_two_positive_infinities_is_infinity() {
+        assert!(combine_cn2_db(f64::INFINITY, f64::INFINITY) > f64::MAX);
+    }
+
+    #[test]
+    fn combine_two_of_infinity_and_nan_is_nan() {
+        assert!(combine_cn2_db(f64::INFINITY, f64::NAN).is_nan());
+        assert!(combine_cn2_db(f64::NAN, f64::NEG_INFINITY).is_nan());
+    }
+
+    #[test]
+    fn combine_two_does_not_underflow_for_huge_ratios() {
+        assert_close(combine_cn2_db(4000.0, 4000.0), 4000.0 - 3.0103, 1e-4);
+    }
+
+    #[test]
+    fn combine_many_of_only_infinities_is_infinity() {
+        assert!(combine_cn_db(&[f64::INFINITY, f64::INFINITY]) > f64::MAX);
+    }
+
+    #[test]
+    fn combine_many_with_nan_and_negative_infinity_is_nan() {
+        assert!(combine_cn_db(&[f64::NEG_INFINITY, f64::NAN]).is_nan());
+    }
+
+    #[test]
+    fn combine_many_ignores_infinite_contributions() {
+        assert_close(
+            combine_cn_db(&[f64::INFINITY, 15.0, 22.0]),
+            combine_cn2_db(15.0, 22.0),
+            1e-12,
+        );
+    }
+
+    #[test]
+    fn link_with_nan_field_gives_nan() {
+        let link = Link {
+            eirp_dbw: 50.0,
+            path_loss_db: f64::NAN,
+            extra_losses_db: 0.0,
+            g_over_t_db_k: 18.0,
+        };
+        assert!(link.cn0_dbhz().is_nan());
+        assert!(link.cn_db(36e6).is_nan());
+    }
+
+    #[test]
+    fn ebn0_with_zero_or_negative_bit_rate_is_infinite_or_nan() {
+        assert!(ebn0_db(80.0, 0.0) > f64::MAX);
+        assert!(ebn0_db(80.0, -1.0).is_nan());
     }
 
     #[test]

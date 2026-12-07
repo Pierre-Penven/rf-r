@@ -65,6 +65,15 @@ mod tests {
     }
 
     #[test]
+    fn geo_radius_matches_keplers_third_law() {
+        // r = (GM·T²/4π²)^(1/3), WGS-84 GM and one sidereal day
+        let earth_gm_m3_s2 = 3.986_004_418e14;
+        let sidereal_day_s = 86_164.090_5;
+        let radius = (earth_gm_m3_s2 * sidereal_day_s * sidereal_day_s / (4.0 * PI * PI)).cbrt();
+        assert_close(GEO_RADIUS_M, radius, 5.0);
+    }
+
+    #[test]
     fn geo_altitude_is_about_35786_km() {
         assert_close(GEO_ALTITUDE_M, 35_786_035.0, 1.0);
     }

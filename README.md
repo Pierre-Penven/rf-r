@@ -81,7 +81,7 @@ downlink C/N 17.50 dB, total C/N 13.08 dB, PFD -112.73 dBW/m²
 | Flux | `spreading_loss_db`, `pfd_dbw_m2`, `eirp_from_pfd_dbw`, `pfd_in_bandwidth_dbw_m2`, `gain_one_square_meter_db`, `received_power_from_pfd_dbw` |
 | Geometry | `slant_range_m`, `slant_range_geo_m`, `elevation_rad` |
 
-Full API documentation with an example for every function: `cargo doc --open` in your project.
+Full API documentation, with the formula and a runnable example for every function: `cargo doc --open` in your project.
 
 ### Units
 
@@ -90,9 +90,20 @@ Inputs are SI (m, Hz, W, K, rad) unless the name says otherwise. Losses are posi
 
 ### Edge cases
 
-Functions never panic on bad values. They follow floating-point rules:
-`to_db(0.0)` is `-inf`, a negative linear value gives `NaN`, and `NaN` inputs give `NaN`.
-`log_sum` and `combine_cn_db` stay accurate for any finite input, even very large or very far apart values.
+Functions never return errors and never panic on bad values. They follow floating-point rules instead
+([ADR 0005](docs/adr/0005-ieee-754-special-values-instead-of-result.md)):
+
+| Input | Result | Example |
+|---|---|---|
+| `NaN` anywhere | `NaN`, always | `fspl_db(f64::NAN, 1e9)` |
+| Zero converted to dB | `-inf` | `to_db(0.0)`, `fspl_db(0.0, 1e9)` |
+| Negative value converted to dB | `NaN` | `to_db(-1.0)`, `cn_db(90.0, -1e6)` |
+| `-inf` dB in a power sum | ignored (no power) | `log_sum(10.0, f64::NEG_INFINITY)` is `10.0` |
+| `+inf` dB in a C/N combination | ignored (no impairment) | `combine_cn2_db(12.0, f64::INFINITY)` is `12.0` |
+
+Check results with `is_nan()` or `is_finite()` where inputs may be out of range.
+`log_sum`, `log_diff` and `combine_cn_db` stay accurate for any finite input, even very large, very far apart
+or nearly equal values.
 The only panic is in `fspl_db_batch` when the input and output slices have different lengths.
 
 ### Full example
@@ -126,6 +137,9 @@ make check   # fmt, clippy, tests, docs, coverage, audit, docs checks
 ```
 
 or individually: `cargo test --all-features`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo bench`.
+Every public function needs a runnable doc example (`make docs-check` fails otherwise).
+
+Report security problems privately, as described in [SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence and documentation
 

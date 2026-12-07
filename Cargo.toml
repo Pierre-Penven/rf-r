@@ -7,11 +7,16 @@ description = "High-performance RF and satellite link budget calculations (dB ma
 license = "MIT"
 keywords = ["rf", "satellite", "link-budget", "decibel", "telecom"]
 categories = ["science", "mathematics"]
+repository = "https://github.com/Pierre-Penven/rf-r"
+readme = "README.md"
+# Not on crates.io until decided (see docs/arc42/architecture.md, section 7)
+publish = false
 
 [dependencies]
 
 [dev-dependencies]
-criterion = "0.8.2"
+# No default features: drops plotters (HTML charts) and rayon, and with them most of the dev dependency tree
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [[bench]]
 name = "rf_bench"
@@ -24,6 +29,8 @@ unsafe_code = "forbid"
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
+unwrap_used = "deny"
+expect_used = "deny"
 
 [profile.release]
 lto = "fat"

@@ -1,6 +1,6 @@
-.PHONY: check fmt clippy test doc coverage audit msrv docs-check docs bench
+.PHONY: check fmt clippy test example doc coverage audit msrv docs-check docs bench
 
-check: fmt clippy test doc coverage audit msrv docs-check
+check: fmt clippy test example doc coverage audit msrv docs-check
 
 fmt:
 	cargo fmt --all --check
@@ -10,6 +10,9 @@ clippy:
 
 test:
 	cargo test --locked --all-features
+
+example:
+	cargo run --locked --example geo_link_budget
 
 doc:
 	RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
@@ -27,6 +30,7 @@ msrv:
 docs-check:
 	@bash scripts/docs/check_docs.sh
 	@python3 scripts/docs/check_links.py .
+	@python3 scripts/docs/check_doc_examples.py src
 
 docs: docs-check
 	@echo "Documentation checks passed"
